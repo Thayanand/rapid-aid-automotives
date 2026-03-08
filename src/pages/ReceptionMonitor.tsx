@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   AlertTriangle,
@@ -103,11 +103,47 @@ const ReceptionMonitor = () => {
   const [alarmActive, setAlarmActive] = useState(true);
   const [countdown, setCountdown] = useState(10);
   const [currentTime, setCurrentTime] = useState(new Date());
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const alarmIntervalRef = useRef<number | null>(null);
 
   useEffect(() => {
     const t = setInterval(() => setCurrentTime(new Date()), 1000);
     return () => clearInterval(t);
   }, []);
+
+  // Alarm sound using Web Audio API
+  useEffect(() => {
+    if (alarmActive) {
+      const playBeep = () => {
+        try {
+          if (!audioContextRef.current) {
+            audioContextRef.current = new AudioContext();
+          }
+          const ctx = audioContextRef.current;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.type = "square";
+          osc.frequency.setValueAtTime(880, ctx.currentTime);
+          osc.frequency.setValueAtTime(660, ctx.currentTime + 0.15);
+          gain.gain.setValueAtTime(0.3, ctx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.3);
+          osc.start(ctx.currentTime);
+          osc.stop(ctx.currentTime + 0.3);
+        } catch (e) {
+          // Audio may be blocked by browser autoplay policy
+        }
+      };
+      playBeep();
+      alarmIntervalRef.current = window.setInterval(playBeep, 1000);
+      return () => {
+        if (alarmIntervalRef.current) clearInterval(alarmIntervalRef.current);
+      };
+    } else {
+      if (alarmIntervalRef.current) clearInterval(alarmIntervalRef.current);
+    }
+  }, [alarmActive]);
 
   useEffect(() => {
     if (alarmActive && countdown > 0) {
@@ -120,6 +156,11 @@ const ReceptionMonitor = () => {
   const dismissAlarm = useCallback(() => {
     setAlarmActive(false);
     setCountdown(0);
+    if (alarmIntervalRef.current) clearInterval(alarmIntervalRef.current);
+    if (audioContextRef.current) {
+      audioContextRef.current.close();
+      audioContextRef.current = null;
+    }
   }, []);
 
   const sev = severityConfig[activeAlert.severity];
