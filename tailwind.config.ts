@@ -13,7 +13,27 @@ export default {
       },
     },
     extend: {
+      fontFamily: {
+        sans: ['Inter', 'system-ui', 'sans-serif'],
+        display: ['Inter', 'system-ui', 'sans-serif'],
+        mono: ['JetBrains Mono', 'monospace'],
+      },
       colors: {
+        emergency: {
+          red: "hsl(var(--emergency-red))",
+          amber: "hsl(var(--emergency-amber))",
+          green: "hsl(var(--emergency-green))",
+          blue: "hsl(var(--emergency-blue))",
+        },
+        clinical: {
+          surface: "hsl(var(--clinical-surface))",
+          border: "hsl(var(--clinical-border))",
+        },
+        monitor: {
+          bg: "hsl(var(--monitor-bg))",
+          text: "hsl(var(--monitor-text))",
+          grid: "hsl(var(--monitor-grid))",
+        },
         border: "hsl(var(--border))",
         input: "hsl(var(--input))",
         ring: "hsl(var(--ring))",
