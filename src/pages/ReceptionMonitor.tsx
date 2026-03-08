@@ -95,6 +95,31 @@ const ReceptionMonitor = () => {
   const [currentTime, setCurrentTime] = useState(new Date());
   const audioContextRef = useRef<AudioContext | null>(null);
   const alarmIntervalRef = useRef<number | null>(null);
+  const [audioUnlocked, setAudioUnlocked] = useState(false);
+
+  // Unlock AudioContext on first user interaction (required by mobile browsers)
+  useEffect(() => {
+    const unlock = () => {
+      if (!audioContextRef.current || audioContextRef.current.state === "closed") {
+        audioContextRef.current = new (window.AudioContext || (window as any).webkitAudioContext)();
+      }
+      const ctx = audioContextRef.current;
+      if (ctx.state === "suspended") {
+        ctx.resume().then(() => setAudioUnlocked(true));
+      } else {
+        setAudioUnlocked(true);
+      }
+      // Play a silent buffer to fully unlock on iOS
+      const buffer = ctx.createBuffer(1, 1, 22050);
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      source.connect(ctx.destination);
+      source.start(0);
+    };
+    const events = ["touchstart", "touchend", "mousedown", "keydown", "click"];
+    events.forEach((e) => document.addEventListener(e, unlock, { once: true }));
+    return () => events.forEach((e) => document.removeEventListener(e, unlock));
+  }, []);
 
   useEffect(() => {
     const t = setInterval(() => setCurrentTime(new Date()), 1000);
@@ -105,9 +130,10 @@ const ReceptionMonitor = () => {
     const playBeep = () => {
       try {
         if (!audioContextRef.current || audioContextRef.current.state === "closed") {
-          audioContextRef.current = new AudioContext();
+          audioContextRef.current = new (window.AudioContext || (window as any).webkitAudioContext)();
         }
         const ctx = audioContextRef.current;
+        if (ctx.state === "suspended") ctx.resume();
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
         osc.connect(gain);
