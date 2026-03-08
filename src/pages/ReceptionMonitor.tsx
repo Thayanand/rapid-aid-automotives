@@ -161,6 +161,14 @@ const ReceptionMonitor = () => {
     setCountdown(10);
   }, []);
 
+  // Auto-trigger accident after 3 seconds, then every 30 seconds after dispatch
+  useEffect(() => {
+    if (!activeAlert) {
+      const t = setTimeout(triggerAccident, 3000);
+      return () => clearTimeout(t);
+    }
+  }, [activeAlert, triggerAccident]);
+
   const dispatchAmbulance = useCallback(() => {
     setActiveAlert((prev) =>
       prev ? { ...prev, ambulanceDispatched: true, dispatchTime: new Date() } : prev
