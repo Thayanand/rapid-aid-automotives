@@ -89,12 +89,10 @@ const severityConfig = {
 let alertCounter = 848;
 
 const ReceptionMonitor = () => {
-  const [alerts, setAlerts] = useState<AccidentAlert[]>(initialAlerts);
-  const [activeAlert, setActiveAlert] = useState<AccidentAlert>(initialAlerts[0]);
-  const [alarmActive, setAlarmActive] = useState(true);
+  const [activeAlert, setActiveAlert] = useState<AccidentAlert | null>(null);
+  const [alarmActive, setAlarmActive] = useState(false);
   const [countdown, setCountdown] = useState(10);
   const [currentTime, setCurrentTime] = useState(new Date());
-  const [newAlertFlash, setNewAlertFlash] = useState<string | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
   const alarmIntervalRef = useRef<number | null>(null);
 
@@ -103,7 +101,6 @@ const ReceptionMonitor = () => {
     return () => clearInterval(t);
   }, []);
 
-  // Alarm sound
   const startAlarm = useCallback(() => {
     const playBeep = () => {
       try {
@@ -137,11 +134,8 @@ const ReceptionMonitor = () => {
   }, []);
 
   useEffect(() => {
-    if (alarmActive) {
-      startAlarm();
-    } else {
-      stopAlarm();
-    }
+    if (alarmActive) startAlarm();
+    else stopAlarm();
     return () => stopAlarm();
   }, [alarmActive, startAlarm, stopAlarm]);
 
@@ -153,14 +147,7 @@ const ReceptionMonitor = () => {
     if (countdown === 0) setAlarmActive(false);
   }, [alarmActive, countdown]);
 
-  const dismissAlarm = useCallback(() => {
-    setAlarmActive(false);
-    setCountdown(0);
-    stopAlarm();
-  }, [stopAlarm]);
-
-  // Simulate new accident popping up
-  const simulateAccident = useCallback(() => {
+  const triggerAccident = useCallback(() => {
     const random = randomAccidents[Math.floor(Math.random() * randomAccidents.length)];
     const newId = `CG-2026-${String(alertCounter++).padStart(5, "0")}`;
     const newAlert: AccidentAlert = {
@@ -169,33 +156,20 @@ const ReceptionMonitor = () => {
       ...random,
       ambulanceDispatched: false,
     };
-    setAlerts((prev) => [newAlert, ...prev]);
     setActiveAlert(newAlert);
     setAlarmActive(true);
     setCountdown(10);
-    setNewAlertFlash(newId);
-    setTimeout(() => setNewAlertFlash(null), 3000);
   }, []);
 
-  // Auto-simulate accidents every 30s for demo
-  useEffect(() => {
-    const t = setInterval(simulateAccident, 30000);
-    return () => clearInterval(t);
-  }, [simulateAccident]);
-
-  // Dispatch ambulance
-  const dispatchAmbulance = useCallback((alertId: string) => {
-    setAlerts((prev) =>
-      prev.map((a) =>
-        a.id === alertId ? { ...a, ambulanceDispatched: true, dispatchTime: new Date() } : a
-      )
-    );
+  const dispatchAmbulance = useCallback(() => {
     setActiveAlert((prev) =>
-      prev.id === alertId ? { ...prev, ambulanceDispatched: true, dispatchTime: new Date() } : prev
+      prev ? { ...prev, ambulanceDispatched: true, dispatchTime: new Date() } : prev
     );
-  }, []);
+    setAlarmActive(false);
+    stopAlarm();
+  }, [stopAlarm]);
 
-  const sev = severityConfig[activeAlert.severity];
+  const sev = activeAlert ? severityConfig[activeAlert.severity] : null;
 
   return (
     <div className="min-h-screen bg-monitor text-monitor-text font-mono">
@@ -211,7 +185,7 @@ const ReceptionMonitor = () => {
         </div>
         <div className="flex items-center gap-6">
           <button
-            onClick={simulateAccident}
+            onClick={triggerAccident}
             className="px-3 py-1.5 rounded-lg bg-emergency-red/20 border border-emergency-red/30 text-emergency-red text-xs font-bold hover:bg-emergency-red/30 transition-colors flex items-center gap-2"
           >
             <Siren className="h-3 w-3" />
@@ -227,31 +201,45 @@ const ReceptionMonitor = () => {
         </div>
       </header>
 
-      {/* Alarm Banner */}
+      {/* IDLE STATE — No accident */}
+      {!activeAlert && (
+        <div className="flex flex-col items-center justify-center h-[calc(100vh-53px)] grid-monitor">
+          <Activity className="h-16 w-16 text-emergency-green/30 mb-6" />
+          <p className="text-2xl font-bold text-monitor-text/30">System Monitoring</p>
+          <p className="text-sm text-monitor-text/20 mt-2">Waiting for incoming accident alerts...</p>
+          <div className="flex items-center gap-2 mt-6">
+            <span className="h-2 w-2 rounded-full bg-emergency-green animate-pulse" />
+            <span className="text-xs text-monitor-text/30">All channels active • No incidents</span>
+          </div>
+        </div>
+      )}
+
+      {/* ACCIDENT POPUP — Full screen when accident happens */}
       <AnimatePresence>
-        {alarmActive && (
+        {activeAlert && sev && (
           <motion.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: "auto", opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            className="overflow-hidden"
+            initial={{ opacity: 0, scale: 0.95 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.95 }}
+            className="h-[calc(100vh-53px)] overflow-auto"
           >
-            <div className="bg-emergency-red/15 border-b border-emergency-red/30 px-6 py-4 flex items-center justify-between animate-pulse-emergency">
-              <div className="flex items-center gap-4">
-                <AlertTriangle className="h-7 w-7 text-emergency-red" />
-                <div>
-                  <p className="text-emergency-red font-bold text-lg tracking-wide">
-                    ⚠ INCOMING ACCIDENT ALERT — {activeAlert.id}
-                  </p>
-                  <p className="text-emergency-red/60 text-sm">
-                    {activeAlert.location.address} • Audio alarm: <span className="font-bold">{countdown}s</span>
-                  </p>
+            {/* Alarm Banner */}
+            {alarmActive && (
+              <div className="bg-emergency-red/15 border-b border-emergency-red/30 px-6 py-4 flex items-center justify-between animate-pulse-emergency">
+                <div className="flex items-center gap-4">
+                  <AlertTriangle className="h-7 w-7 text-emergency-red" />
+                  <div>
+                    <p className="text-emergency-red font-bold text-lg tracking-wide">
+                      ⚠ ACCIDENT DETECTED — {activeAlert.id}
+                    </p>
+                    <p className="text-emergency-red/60 text-sm">
+                      {activeAlert.location.address} • Alarm: <span className="font-bold">{countdown}s</span>
+                    </p>
+                  </div>
                 </div>
-              </div>
-              <div className="flex items-center gap-3">
                 {!activeAlert.ambulanceDispatched && (
                   <button
-                    onClick={() => dispatchAmbulance(activeAlert.id)}
+                    onClick={dispatchAmbulance}
                     className="px-5 py-2.5 rounded-lg bg-emergency-green text-white font-bold text-sm hover:bg-emergency-green/90 transition-colors flex items-center gap-2 animate-pulse"
                   >
                     <Ambulance className="h-4 w-4" />
@@ -259,180 +247,134 @@ const ReceptionMonitor = () => {
                   </button>
                 )}
               </div>
+            )}
+
+            <div className="p-6 grid-monitor">
+              {/* Stats Row */}
+              <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 mb-6">
+                <StatCard icon={Users} label="Vehicles" value={String(activeAlert.vehicleCount)} color="text-emergency-blue" />
+                <StatCard icon={Heart} label="Severity" value={sev.label} color={sev.color} />
+                <StatCard icon={Clock} label="ETA" value={`${activeAlert.eta} min`} color="text-emergency-amber" />
+                <StatCard icon={Navigation} label="Confidence" value={`${activeAlert.confidence}%`} color="text-emergency-green" />
+                <StatCard icon={Car} label="Distance" value={activeAlert.distance} color="text-emergency-blue" />
+              </div>
+
+              {/* Alert Detail + Dispatch */}
+              <div className="rounded-lg border border-monitor-grid bg-monitor-bg/80 p-5 mb-6">
+                <div className="flex items-start justify-between mb-3">
+                  <div>
+                    <p className="text-monitor-text font-bold text-xl">{activeAlert.id}</p>
+                    <p className="text-monitor-text/30 text-sm">{activeAlert.timestamp.toLocaleString()}</p>
+                  </div>
+                  <div className={`px-3 py-1 rounded-full ${sev.bg} ${sev.border} border`}>
+                    <span className={`text-sm font-bold ${sev.color}`}>{sev.label}</span>
+                  </div>
+                </div>
+                <p className="text-monitor-text/60 text-sm leading-relaxed mb-5">{activeAlert.details}</p>
+
+                <AnimatePresence mode="wait">
+                  {!activeAlert.ambulanceDispatched ? (
+                    <motion.button
+                      key="dispatch"
+                      initial={{ opacity: 0, y: 10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -10 }}
+                      onClick={dispatchAmbulance}
+                      className="w-full py-4 rounded-lg bg-emergency-red text-white font-bold text-lg hover:bg-emergency-red/90 transition-all flex items-center justify-center gap-3 shadow-lg shadow-emergency-red/20 animate-pulse"
+                    >
+                      <Ambulance className="h-6 w-6" />
+                      🚨 DISPATCH AMBULANCE TO ACCIDENT SITE
+                    </motion.button>
+                  ) : (
+                    <motion.div
+                      key="dispatched"
+                      initial={{ opacity: 0, y: 10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      className="w-full py-4 rounded-lg bg-emergency-green/20 border border-emergency-green/30 text-emergency-green font-bold text-lg flex items-center justify-center gap-3"
+                    >
+                      <CheckCircle className="h-6 w-6" />
+                      ✅ AMBULANCE DISPATCHED — {activeAlert.dispatchTime?.toLocaleTimeString()}
+                      <span className="text-sm font-normal ml-2 text-emergency-green/60">
+                        ETA: {activeAlert.eta} min
+                      </span>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+
+              {/* Locations */}
+              <div className="grid lg:grid-cols-2 gap-6 mb-6">
+                <LocationCard
+                  icon={AlertTriangle} iconColor="text-emergency-red" title="Accident Location"
+                  name={activeAlert.location.address} lat={activeAlert.location.lat}
+                  lng={activeAlert.location.lng} type="accident"
+                />
+                <LocationCard
+                  icon={Hospital} iconColor="text-emergency-green" title="Receiving Hospital"
+                  name={activeAlert.hospital.name} subtitle={activeAlert.hospital.address}
+                  lat={activeAlert.hospital.lat} lng={activeAlert.hospital.lng} type="hospital"
+                />
+              </div>
+
+              {/* Route Overview */}
+              <div className="rounded-lg border border-monitor-grid bg-monitor-bg/80 p-5">
+                <div className="flex items-center gap-2 mb-4">
+                  <Navigation className="h-4 w-4 text-emergency-blue" />
+                  <p className="text-sm font-bold text-monitor-text">Route Overview</p>
+                  <span className="text-xs text-monitor-text/30 ml-auto">
+                    Distance: {activeAlert.distance} • ETA: {activeAlert.eta} min
+                  </span>
+                </div>
+                <div className="relative h-52 rounded-lg border border-monitor-grid bg-monitor-bg overflow-hidden">
+                  <div className="absolute inset-0 grid-monitor opacity-30" />
+                  <svg className="absolute inset-0 w-full h-full" viewBox="0 0 600 200" preserveAspectRatio="xMidYMid meet">
+                    <path d="M 100 150 C 200 150, 250 60, 350 80 S 450 50, 500 60" stroke="hsl(210 100% 50%)" strokeWidth="2" fill="none" strokeDasharray="8 4" className="animate-pulse" />
+                    <circle cx="100" cy="150" r="8" fill="hsl(0 84% 52%)" className="animate-pulse-emergency" />
+                    <circle cx="100" cy="150" r="16" fill="none" stroke="hsl(0 84% 52%)" strokeWidth="1.5" opacity="0.3" className="animate-pulse-emergency" />
+                    <text x="100" y="180" textAnchor="middle" fill="hsl(0 84% 52%)" fontSize="10" fontFamily="monospace">ACCIDENT</text>
+                    {activeAlert.ambulanceDispatched && (
+                      <g className="animate-pulse">
+                        <rect x="280" y="95" width="40" height="20" rx="4" fill="hsl(210 100% 50%)" />
+                        <text x="300" y="109" textAnchor="middle" fill="white" fontSize="8" fontWeight="bold" fontFamily="monospace">🚑 AMB</text>
+                      </g>
+                    )}
+                    <rect x="492" y="52" width="16" height="16" rx="3" fill="hsl(142 72% 40%)" />
+                    <text x="500" y="64" textAnchor="middle" fill="white" fontSize="10" fontWeight="bold">H</text>
+                    <text x="500" y="85" textAnchor="middle" fill="hsl(142 72% 40%)" fontSize="10" fontFamily="monospace">HOSPITAL</text>
+                    <text x="300" y="45" textAnchor="middle" fill="hsl(210 100% 50%)" fontSize="11" fontFamily="monospace" fontWeight="bold">
+                      {activeAlert.distance} — ETA {activeAlert.eta} min
+                    </text>
+                  </svg>
+                </div>
+                <div className="mt-4 flex items-center gap-4 text-xs text-monitor-text/40">
+                  <div className="flex items-center gap-2">
+                    <span className="h-3 w-3 rounded-full bg-emergency-red" />
+                    <span>Accident Site</span>
+                  </div>
+                  <span className="text-monitor-text/20">→</span>
+                  {activeAlert.ambulanceDispatched && (
+                    <>
+                      <div className="flex items-center gap-2 text-emergency-blue">
+                        <Ambulance className="h-3 w-3" />
+                        <span>Ambulance en route</span>
+                      </div>
+                      <span className="text-monitor-text/20">→</span>
+                    </>
+                  )}
+                  <div className="flex items-center gap-2">
+                    <span className="h-3 w-3 rounded bg-emergency-green" />
+                    <span>{activeAlert.hospital.name}</span>
+                  </div>
+                  <span className="ml-auto flex items-center gap-1">
+                    <Phone className="h-3 w-3" />
+                    {activeAlert.ambulanceDispatched ? "Ambulance dispatched" : "Awaiting dispatch"}
+                  </span>
+                </div>
+              </div>
             </div>
           </motion.div>
         )}
       </AnimatePresence>
-
-      <div className="flex h-[calc(100vh-53px)]">
-        {/* Sidebar — Alert List */}
-        <aside className="w-72 border-r border-monitor-grid p-4 space-y-2 overflow-auto flex-shrink-0">
-          <p className="text-xs text-monitor-text/30 uppercase tracking-widest mb-4">
-            Active Alerts ({alerts.length})
-          </p>
-          {alerts.map((alert) => {
-            const s = severityConfig[alert.severity];
-            const isActive = alert.id === activeAlert.id;
-            const isNew = alert.id === newAlertFlash;
-            return (
-              <motion.button
-                key={alert.id}
-                initial={isNew ? { scale: 1.05, borderColor: "hsl(0 84% 52%)" } : {}}
-                animate={{ scale: 1 }}
-                onClick={() => setActiveAlert(alert)}
-                className={`w-full text-left p-3 rounded-lg border transition-all ${
-                  isNew
-                    ? "border-emergency-red bg-emergency-red/20 ring-2 ring-emergency-red/40"
-                    : isActive
-                    ? `${s.border} ${s.bg} ring-1 ring-inset ${s.border}`
-                    : "border-monitor-grid hover:border-monitor-text/20"
-                }`}
-              >
-                <div className="flex items-center justify-between mb-1">
-                  <div className="flex items-center gap-2">
-                    <span className={`h-2 w-2 rounded-full ${s.dot} ${alert.severity === "critical" ? "animate-pulse-emergency" : ""}`} />
-                    <span className={`text-xs font-bold ${s.color}`}>{s.label}</span>
-                  </div>
-                  {alert.ambulanceDispatched && (
-                    <span className="flex items-center gap-1 text-[10px] text-emergency-green">
-                      <Ambulance className="h-3 w-3" /> Dispatched
-                    </span>
-                  )}
-                </div>
-                <p className="text-sm text-monitor-text font-medium">{alert.id}</p>
-                <p className="text-xs text-monitor-text/30 truncate mt-1">{alert.location.address}</p>
-                <p className="text-xs text-monitor-text/20 mt-1">ETA: {alert.eta} min • {alert.distance}</p>
-              </motion.button>
-            );
-          })}
-        </aside>
-
-        {/* Main Content */}
-        <main className="flex-1 overflow-auto p-6 grid-monitor">
-          {/* Stats Row */}
-          <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 mb-6">
-            <StatCard icon={Users} label="Vehicles" value={String(activeAlert.vehicleCount)} color="text-emergency-blue" />
-            <StatCard icon={Heart} label="Severity" value={sev.label} color={sev.color} />
-            <StatCard icon={Clock} label="ETA" value={`${activeAlert.eta} min`} color="text-emergency-amber" />
-            <StatCard icon={Navigation} label="Confidence" value={`${activeAlert.confidence}%`} color="text-emergency-green" />
-            <StatCard icon={Car} label="Distance" value={activeAlert.distance} color="text-emergency-blue" />
-          </div>
-
-          {/* Alert Detail + Dispatch Card */}
-          <div className="rounded-lg border border-monitor-grid bg-monitor-bg/80 p-5 mb-6">
-            <div className="flex items-start justify-between mb-3">
-              <div>
-                <p className="text-monitor-text font-bold text-xl">{activeAlert.id}</p>
-                <p className="text-monitor-text/30 text-sm">{activeAlert.timestamp.toLocaleString()}</p>
-              </div>
-              <div className={`px-3 py-1 rounded-full ${sev.bg} ${sev.border} border`}>
-                <span className={`text-sm font-bold ${sev.color}`}>{sev.label}</span>
-              </div>
-            </div>
-            <p className="text-monitor-text/60 text-sm leading-relaxed mb-5">{activeAlert.details}</p>
-
-            {/* DISPATCH AMBULANCE BUTTON */}
-            <AnimatePresence mode="wait">
-              {!activeAlert.ambulanceDispatched ? (
-                <motion.button
-                  key="dispatch"
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -10 }}
-                  onClick={() => dispatchAmbulance(activeAlert.id)}
-                  className="w-full py-4 rounded-lg bg-emergency-red text-white font-bold text-lg hover:bg-emergency-red/90 transition-all flex items-center justify-center gap-3 shadow-lg shadow-emergency-red/20 animate-pulse"
-                >
-                  <Ambulance className="h-6 w-6" />
-                  🚨 DISPATCH AMBULANCE TO ACCIDENT SITE
-                </motion.button>
-              ) : (
-                <motion.div
-                  key="dispatched"
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  className="w-full py-4 rounded-lg bg-emergency-green/20 border border-emergency-green/30 text-emergency-green font-bold text-lg flex items-center justify-center gap-3"
-                >
-                  <CheckCircle className="h-6 w-6" />
-                  ✅ AMBULANCE DISPATCHED — {activeAlert.dispatchTime?.toLocaleTimeString()}
-                  <span className="text-sm font-normal ml-2 text-emergency-green/60">
-                    ETA: {activeAlert.eta} min to accident site
-                  </span>
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
-
-          {/* Locations */}
-          <div className="grid lg:grid-cols-2 gap-6 mb-6">
-            <LocationCard
-              icon={AlertTriangle} iconColor="text-emergency-red" title="Accident Location"
-              name={activeAlert.location.address} lat={activeAlert.location.lat}
-              lng={activeAlert.location.lng} type="accident"
-            />
-            <LocationCard
-              icon={Hospital} iconColor="text-emergency-green" title="Receiving Hospital"
-              name={activeAlert.hospital.name} subtitle={activeAlert.hospital.address}
-              lat={activeAlert.hospital.lat} lng={activeAlert.hospital.lng} type="hospital"
-            />
-          </div>
-
-          {/* Route Overview */}
-          <div className="rounded-lg border border-monitor-grid bg-monitor-bg/80 p-5">
-            <div className="flex items-center gap-2 mb-4">
-              <Navigation className="h-4 w-4 text-emergency-blue" />
-              <p className="text-sm font-bold text-monitor-text">Route Overview</p>
-              <span className="text-xs text-monitor-text/30 ml-auto">
-                Distance: {activeAlert.distance} • ETA: {activeAlert.eta} min
-              </span>
-            </div>
-            <div className="relative h-52 rounded-lg border border-monitor-grid bg-monitor-bg overflow-hidden">
-              <div className="absolute inset-0 grid-monitor opacity-30" />
-              <svg className="absolute inset-0 w-full h-full" viewBox="0 0 600 200" preserveAspectRatio="xMidYMid meet">
-                <path d="M 100 150 C 200 150, 250 60, 350 80 S 450 50, 500 60" stroke="hsl(210 100% 50%)" strokeWidth="2" fill="none" strokeDasharray="8 4" className="animate-pulse" />
-                <circle cx="100" cy="150" r="8" fill="hsl(0 84% 52%)" className="animate-pulse-emergency" />
-                <circle cx="100" cy="150" r="16" fill="none" stroke="hsl(0 84% 52%)" strokeWidth="1.5" opacity="0.3" className="animate-pulse-emergency" />
-                <text x="100" y="180" textAnchor="middle" fill="hsl(0 84% 52%)" fontSize="10" fontFamily="monospace">ACCIDENT</text>
-                {activeAlert.ambulanceDispatched && (
-                  <g className="animate-pulse">
-                    <rect x="280" y="95" width="40" height="20" rx="4" fill="hsl(210 100% 50%)" />
-                    <text x="300" y="109" textAnchor="middle" fill="white" fontSize="8" fontWeight="bold" fontFamily="monospace">🚑 AMB</text>
-                  </g>
-                )}
-                <rect x="492" y="52" width="16" height="16" rx="3" fill="hsl(142 72% 40%)" />
-                <text x="500" y="64" textAnchor="middle" fill="white" fontSize="10" fontWeight="bold">H</text>
-                <text x="500" y="85" textAnchor="middle" fill="hsl(142 72% 40%)" fontSize="10" fontFamily="monospace">HOSPITAL</text>
-                <text x="300" y="45" textAnchor="middle" fill="hsl(210 100% 50%)" fontSize="11" fontFamily="monospace" fontWeight="bold">
-                  {activeAlert.distance} — ETA {activeAlert.eta} min
-                </text>
-              </svg>
-            </div>
-            <div className="mt-4 flex items-center gap-4 text-xs text-monitor-text/40">
-              <div className="flex items-center gap-2">
-                <span className="h-3 w-3 rounded-full bg-emergency-red" />
-                <span>Accident Site</span>
-              </div>
-              <span className="text-monitor-text/20">→</span>
-              {activeAlert.ambulanceDispatched && (
-                <>
-                  <div className="flex items-center gap-2 text-emergency-blue">
-                    <Ambulance className="h-3 w-3" />
-                    <span>Ambulance en route</span>
-                  </div>
-                  <span className="text-monitor-text/20">→</span>
-                </>
-              )}
-              <div className="flex items-center gap-2">
-                <span className="h-3 w-3 rounded bg-emergency-green" />
-                <span>{activeAlert.hospital.name}</span>
-              </div>
-              <span className="ml-auto flex items-center gap-1">
-                <Phone className="h-3 w-3" />
-                {activeAlert.ambulanceDispatched ? "Ambulance dispatched" : "Awaiting dispatch"}
-              </span>
-            </div>
-          </div>
-        </main>
-      </div>
     </div>
   );
 };
