@@ -161,12 +161,22 @@ const ReceptionMonitor = () => {
     setCountdown(10);
   }, []);
 
+  // Auto-trigger accident after 3 seconds, then every 30 seconds after dispatch
+  useEffect(() => {
+    if (!activeAlert) {
+      const t = setTimeout(triggerAccident, 3000);
+      return () => clearTimeout(t);
+    }
+  }, [activeAlert, triggerAccident]);
+
   const dispatchAmbulance = useCallback(() => {
     setActiveAlert((prev) =>
       prev ? { ...prev, ambulanceDispatched: true, dispatchTime: new Date() } : prev
     );
     setAlarmActive(false);
     stopAlarm();
+    // Return to idle after 5 seconds, then a new accident will auto-trigger
+    setTimeout(() => setActiveAlert(null), 5000);
   }, [stopAlarm]);
 
   const sev = activeAlert ? severityConfig[activeAlert.severity] : null;
@@ -184,13 +194,6 @@ const ReceptionMonitor = () => {
           <span className="text-xs text-monitor-text/50">Hospital Reception Terminal</span>
         </div>
         <div className="flex items-center gap-6">
-          <button
-            onClick={triggerAccident}
-            className="px-3 py-1.5 rounded-lg bg-emergency-red/20 border border-emergency-red/30 text-emergency-red text-xs font-bold hover:bg-emergency-red/30 transition-colors flex items-center gap-2"
-          >
-            <Siren className="h-3 w-3" />
-            Simulate Accident
-          </button>
           <div className="flex items-center gap-2">
             <span className="h-2 w-2 rounded-full bg-emergency-green animate-pulse" />
             <span className="text-xs text-monitor-text/50">SYSTEM ONLINE</span>
