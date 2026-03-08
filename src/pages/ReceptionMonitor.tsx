@@ -258,13 +258,6 @@ const ReceptionMonitor = () => {
                     Send Ambulance NOW
                   </button>
                 )}
-                <button
-                  onClick={dismissAlarm}
-                  className="px-5 py-2.5 rounded-lg bg-emergency-red text-white font-bold text-sm hover:bg-emergency-red/90 transition-colors flex items-center gap-2"
-                >
-                  <VolumeX className="h-4 w-4" />
-                  Acknowledge
-                </button>
               </div>
             </div>
           </motion.div>
