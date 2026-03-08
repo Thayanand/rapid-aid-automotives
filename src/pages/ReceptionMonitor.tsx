@@ -175,16 +175,9 @@ const ReceptionMonitor = () => {
     );
     setAlarmActive(false);
     stopAlarm();
+    // Return to idle after 5 seconds, then a new accident will auto-trigger
+    setTimeout(() => setActiveAlert(null), 5000);
   }, [stopAlarm]);
-
-  const sev = activeAlert ? severityConfig[activeAlert.severity] : null;
-
-  return (
-    <div className="min-h-screen bg-monitor text-monitor-text font-mono">
-      {/* Top Status Bar */}
-      <header className="flex items-center justify-between px-6 py-3 border-b border-monitor-grid bg-monitor-bg/80">
-        <div className="flex items-center gap-4">
-          <div className="flex items-center gap-2">
             <Activity className="h-5 w-5 text-emergency-green animate-pulse" />
             <span className="text-sm font-bold tracking-wider text-monitor-text">CRASHGUARDIAN</span>
           </div>
