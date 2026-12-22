@@ -1,0 +1,19 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Redirecting...</title>
+    <script>
+      // Single Page Apps for GitHub Pages
+      // Redirects unknown routes back to index.html while preserving the path.
+      var l = window.location;
+      var base = '/rapid-aid-automotive/';
+      var path = l.pathname.replace(base, '');
+      l.replace(
+        l.protocol + '//' + l.hostname + (l.port ? ':' + l.port : '') +
+        base + '?p=/' + path.replace(/^\//, '') + (l.search ? '&q=' + l.search.slice(1) : '') + l.hash
+      );
+    </script>
+  </head>
+  <body></body>
+</html>
